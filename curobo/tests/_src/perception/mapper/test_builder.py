@@ -154,17 +154,19 @@ class TestKernelBuilderConstruction:
         assert k3.feature_channels_per_thread == 3
         assert k4.feature_channels_per_thread == 4
         assert k5.feature_channels_per_thread == 5
+        # ``warp_kernel`` keeps a compact cache key and stores the specialized
+        # template name on the kernel's ``__name__``.
         assert (
-            k3.integrate_features_grouped_kernel.key
-            != k4.integrate_features_grouped_kernel.key
+            k3.integrate_features_grouped_kernel.__name__
+            != k4.integrate_features_grouped_kernel.__name__
         )
         assert (
-            k4.integrate_features_grouped_kernel.key
-            != k5.integrate_features_grouped_kernel.key
+            k4.integrate_features_grouped_kernel.__name__
+            != k5.integrate_features_grouped_kernel.__name__
         )
-        assert "fcpt3" in k3.integrate_features_grouped_kernel.key
-        assert "fcpt4" in k4.integrate_features_grouped_kernel.key
-        assert "fcpt5" in k5.integrate_features_grouped_kernel.key
+        assert "fcpt3" in k3.integrate_features_grouped_kernel.__name__
+        assert "fcpt4" in k4.integrate_features_grouped_kernel.__name__
+        assert "fcpt5" in k5.integrate_features_grouped_kernel.__name__
 
     @pytest.mark.parametrize("bad_value", [0, True, "3", 3.0])
     def test_feature_channel_grouping_validation(self, warp_init, bad_value):

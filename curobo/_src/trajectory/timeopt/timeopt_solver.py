@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
-from cuda.core import LaunchConfig
 
 from curobo._src.context import get_runtime
 from curobo._src.curobolib.backends.cuda_core_backend.launch_helper import launch_kernel
@@ -306,6 +305,9 @@ class CudaTimeOptSolver:
 
     def _launch(self, name: str, grid: int | tuple[int, int], *arguments: object) -> None:
         """Launch an NVRTC kernel on the current stream, including CUDA graph capture."""
+        # Imported lazily so configuration-only imports stay independent of CUDA packages.
+        from cuda.core import LaunchConfig
+
         cache = get_runtime().get_cuda_core_cache()
         cfg = TrajectoryKernelCfg()
         qualified = "curobo::trajectory::timeopt::fused_" + name

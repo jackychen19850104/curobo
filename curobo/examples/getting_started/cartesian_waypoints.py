@@ -110,8 +110,28 @@ For a one-shot server and planner check without a browser, run:
    python -m curobo.examples.getting_started.cartesian_waypoints --test
 """
 
-from __future__ import annotations
+'''
+这是 cuRobo 交互式笛卡尔路点规划示例，**基于前面你跑出来的机器人 yml 配置文件**，
+在 Viser 网页里拖拽工具笛卡尔目标点，自动做逆解、带碰撞检测的运动规划、预览机械臂轨迹。
 
+## 整体用途
+1. 加载机器人配置（默认 `franka.yml`）+ 碰撞场景（桌子障碍物），启动网页可视化面板；
+2. 提供圆弧、直线、圆形、拾取放置等预设路径模板；
+3. 支持两种跟踪模式：**位置 + 姿态** / **仅位置**，可以单独拖动每个路点、整体平移旋转整条路径；
+4. 设置路径容差、终点容差、样条节点数量；点击 Plan 后：
+   - 先求解起点 IK；
+   - 调用 cuRobo 的 GPU 运动规划器，检查碰撞、关节限位、跟踪误差；
+   - 成功就生成关节轨迹，网页播放机械臂运动；橙色是用户给定参考折线，绿色是规划出来的实际工具轨迹；
+5. 附带 `--test` 模式，无浏览器，自动化校验链路是否正常。
+
+
+
+'''
+
+
+
+
+#from __future__ import annotations
 import argparse
 import math
 import queue
@@ -130,7 +150,7 @@ from curobo.viewer import ViserVisualizer
 if TYPE_CHECKING:
     import viser
 
-
+#各个预设路径最少需要多少个路点。比如圆弧至少 3 个点。
 _PATTERN_MIN_COUNTS = {
     "Straight line": 2,
     "Arc": 3,
@@ -139,12 +159,13 @@ _PATTERN_MIN_COUNTS = {
     "Front to back": 5,
     "Zigzag": 5,
 }
+#常量：预设路径基准大小、默认缩放、默认偏移、预热用小尺度路径。
 _PRESET_BBOX_SIZE = 0.25
 _DEFAULT_PATH_SCALE = 1.25
 _DEFAULT_PATH_OFFSET = (0.10, 0.0, -0.08)
 _WARMUP_PATH_SCALE = 0.3
 
-
+#根据预设名称、路点数量，生成一组相对偏移坐标（局部坐标系，还没有变换到世界坐标）。
 def _pattern_offsets(pattern: str, count: int) -> np.ndarray:
     """Return target offsets ``[count,3]`` in a 0.25 m box, preserving each preset's shape."""
     if count == 1:
@@ -205,7 +226,7 @@ def _pattern_offsets(pattern: str, count: int) -> np.ndarray:
         )
     )
 
-
+#把局部路点位姿，乘以整条路径的组变换（整体平移 + 旋转），转到世界坐标系。
 def _transform_waypoint_poses(
     position: np.ndarray,
     quaternion: np.ndarray,
@@ -213,7 +234,7 @@ def _transform_waypoint_poses(
     group_wxyz: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compose the displayed group transform with local waypoint poses ``[K,L,3/4]``."""
-    from viser.transforms import SO3
+    from viser.transforms import SO3  #SO3 是三维旋转；先旋转每个路点，再加平移；姿态四元数相乘合并旋转。
 
     rotation = SO3(np.asarray(group_wxyz, dtype=np.float32)).normalize()
     world_position = rotation.apply(position) + np.asarray(group_position, dtype=np.float32)
@@ -221,8 +242,8 @@ def _transform_waypoint_poses(
     return world_position.astype(np.float32), world_quaternion.astype(np.float32)
 
 
-class WaypointDemo:
-    """Own the viewer and run planning/playback on the main CUDA thread."""
+class WaypointDemo:  #WaypointDemo 主类
+    """构造函数：传入机器人配置、碰撞场景、端口、路点数量、样条控制点数量。Own the viewer and run planning/playback on the main CUDA thread."""
 
     def __init__(
         self,
@@ -233,7 +254,7 @@ class WaypointDemo:
         count: int = 32,
         num_knots: int = 32,
     ) -> None:
-        """Create a graph-enabled planner and numbered pose handles for each tool."""
+        """创建运动规划器实例。Create a graph-enabled planner and numbered pose handles for each tool."""
         self._robot = robot
         self._scene = scene
         self.planner = self._create_planner(num_knots)
@@ -247,21 +268,25 @@ class WaypointDemo:
             add_control_frames=False,
             connect_port=port,
         )
+        #启动 Viser 网页服务，加载碰撞场景模型（桌子）。
         self.server = self.visualizer._server
         self.visualizer.add_scene(self.planner.config.scene_collision_cfg.scene_model)
         self.start = JointState.from_position(
             self.planner.default_joint_state.position.view(1, -1).clone(),
             joint_names=self.planner.joint_names,
         )
+        #拿到机器人默认零位，正运动学算出工具初始位姿。
         start_pose = self.planner.compute_kinematics(self.start).tool_poses
         self.start_position = start_pose.position[0, 0].cpu().numpy().copy()
         self.start_quaternion = start_pose.quaternion[0, 0].cpu().numpy().copy()
+        #计算整条路径组默认放置位置。
         self._initial_group_position = self.start_position.mean(axis=0) + np.asarray(
             _DEFAULT_PATH_OFFSET, dtype=np.float32
         )
         self.path_start: JointState | None = None
         self._start_position_error = 0.0
         self._start_rotation_error = 0.0
+        #两种 IK 求解标准：同时跟踪位置 + 姿态 / 只跟踪位置。
         self._ik_pose_criteria = {
             frame: ToolPoseCriteria.track_pose(
                 non_terminal_scale=0.0,
@@ -273,9 +298,12 @@ class WaypointDemo:
             frame: ToolPoseCriteria.track_position(device_cfg=self.planner.device_cfg)
             for frame in self.planner.tool_frames
         }
+        #保存所有 Viser 图元句柄：拖拽控制器、文字标签、球标记、参考线、规划轨迹线。
         self.server.initial_camera.position = (1.05, 0.9, 0.9)
         self.server.initial_camera.look_at = self._initial_group_position
+        #可视化里机器人先摆到默认起始关节位置。
         self.visualizer.set_joint_state(self.start.squeeze(0))
+        #保存所有 Viser 图元句柄：拖拽控制器、文字标签、球标记、参考线、规划轨迹线。
         self.handles: list[list[viser.TransformControlsHandle]] = []
         self.labels: list[viser.LabelHandle] = []
         self.markers: list[viser.MeshHandle] = []
@@ -283,9 +311,11 @@ class WaypointDemo:
         self.planned_lines: list[viser.LineSegmentsHandle] = []
         self.trajectory: JointState | None = None
         self.duration = 0.0
+        #命令队列接收 GUI 点击事件；`_edited` 标记路点被拖动修改；`_warming_up` 标记是否正在预热规划器（CUDA graph 预热）。
         self._commands: queue.Queue[str] = queue.Queue(maxsize=1)
         self._edited = Event()
         self._warming_up = False
+        #当前选中预设、当前路径缩放、时间戳用于节流刷新预览。
         self._pattern = "Arc"
         self._applied_scale = _DEFAULT_PATH_SCALE
         self._last_tick = time.monotonic()
@@ -303,6 +333,7 @@ class WaypointDemo:
             depth_test=False,
         )
         self.waypoint_group.on_update(self._mark_edited)
+        #全部是网页侧边 GUI 控件
         with self.server.gui.add_folder("Waypoints"):
             self.server.gui.add_markdown(
                 "Choose **Edit waypoint** or click a marker, drag its handle, "
@@ -714,7 +745,7 @@ class WaypointDemo:
         for handle in self.planned_lines:
             handle.remove()
         self.planned_lines.clear()
-        self.visualizer.set_joint_state(self.start.squeeze(0))
+        self.visualizer.set_joint_state(self.start.squeeze(0))  #可视化里机器人先摆到默认起始关节位置。
         waypoints = self._waypoints()
         self._draw_paths(waypoints.position[0, :, :, 0].cpu().numpy(), planned=False)
         self.status.content = "Waypoints or tolerances changed; click **Plan**."

@@ -27,6 +27,12 @@ def test_configuration_imports_do_not_load_cuda_package() -> None:
 
         sys.meta_path.insert(0, CudaPackageBlocker())
 
+        # Site initialization hooks can preload the ``cuda`` namespace package.
+        # Only imports performed by cuRobo's own import graph count here.
+        preloaded_cuda_modules = {
+            name for name in sys.modules if name == "cuda" or name.startswith("cuda.")
+        }
+
         import curobo
         import curobo.runtime
         from curobo.kinematics import KinematicsCfg
@@ -40,9 +46,10 @@ def test_configuration_imports_do_not_load_cuda_package() -> None:
             assert "requires cuda.core" in str(error)
         else:
             raise AssertionError("kernel access should require cuda.core")
-        assert not any(
-            name == "cuda" or name.startswith("cuda.") for name in sys.modules
-        )
+        imported_cuda_modules = {
+            name for name in sys.modules if name == "cuda" or name.startswith("cuda.")
+        } - preloaded_cuda_modules
+        assert not imported_cuda_modules
         """
     )
     repository_root = Path(__file__).parents[4]

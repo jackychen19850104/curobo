@@ -489,7 +489,9 @@ def _waypoint_ik_orientation(
             cost._refresh_pose_metric_buffers()
 
 
-def _initial_iteration_budget(solver: TrajOptSolver, outer_iterations: int) -> int:
+def _initial_iteration_budget(
+    solver: Optional[TrajOptSolver], outer_iterations: int
+) -> Optional[int]:
     """Convert a positive solve/check pass count to the solver's initial iteration budget."""
     if (
         isinstance(outer_iterations, bool)
@@ -497,7 +499,9 @@ def _initial_iteration_budget(solver: TrajOptSolver, outer_iterations: int) -> i
         or outer_iterations < 1
     ):
         log_and_raise("outer_iterations must be a positive integer")
-    return outer_iterations * solver.config.initial_check_interval
+    if solver is None:
+        return None
+    return outer_iterations * getattr(solver.config, "initial_check_interval", 50)
 
 
 def _plan_pose_waypoints(
@@ -940,7 +944,9 @@ class MotionPlanner:
         """
         if current_state.ndim > 2:
             log_and_raise(f"current_state must be a 2D tensor, got shape: {current_state.shape}")
-        initial_iters = _initial_iteration_budget(self.trajopt_solver, outer_iterations)
+        initial_iters = _initial_iteration_budget(
+            getattr(self, "trajopt_solver", None), outer_iterations
+        )
 
         if goal_tool_poses.num_goalset > 1:
             return self._plan_pose_goalset(

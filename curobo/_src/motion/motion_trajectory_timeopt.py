@@ -9,15 +9,13 @@ import math
 import numpy as np
 import torch
 
-from curobo._src.curobolib.backends.cuda_core_backend import trajectory_timeopt as timeopt_cu
 from curobo._src.motion.motion_trajectory_timeopt_cfg import TrajectoryTimeOptCfg
 from curobo._src.motion.motion_trajectory_timeopt_result import TrajectoryTimeOptResult
 from curobo._src.robot.dynamics.dynamics import Dynamics
 from curobo._src.robot.dynamics.dynamics_cfg import DynamicsCfg
 from curobo._src.state.state_joint import JointState
-from curobo._src.trajectory.trajectory_spline import SplineTrajectory, TimeOptTiming
 from curobo._src.trajectory.timeopt.timeopt_basis import CubicTimingBasis, TimeOptProblem
-from curobo._src.trajectory.timeopt.timeopt_solver import CudaTimeOptSolver
+from curobo._src.trajectory.trajectory_spline import SplineTrajectory, TimeOptTiming
 from curobo._src.types.spline_layout import MAX_SPLINE_KNOTS
 from curobo._src.util.cuda_graph_util import GraphExecutor
 from curobo._src.util.logging import log_and_raise
@@ -199,6 +197,8 @@ class TrajectoryTimeOpt:
             self._basis, grid, self._path, self._coefficients, self._limits, config.num_intervals
         )
         self._evaluation.stationary = self._stationary
+        from curobo._src.trajectory.timeopt.timeopt_solver import CudaTimeOptSolver
+
         self._solver = CudaTimeOptSolver(self._evaluation)
         self._solver.prepare_output(self._time_basis, self._weights, config.num_intervals)
         self.reset_cuda_graph()
@@ -376,6 +376,10 @@ class TrajectoryTimeOpt:
 
     def _sample(self, times: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Invert monotone quadrature with safeguarded Newton steps and apply the chain rule."""
+        from curobo._src.curobolib.backends.cuda_core_backend import (
+            trajectory_timeopt as timeopt_cu,
+        )
+
         output = self._grid.new_empty((4, self.batch_size, times.shape[1], self.dof))
         progress = self._grid.new_empty(times.shape)
         timeopt_cu.sample(

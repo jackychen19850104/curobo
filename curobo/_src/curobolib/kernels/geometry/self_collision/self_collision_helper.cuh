@@ -553,6 +553,9 @@ namespace curobo{
                }
              }
            }
+           // Lanes that exit the pair loop early would otherwise reach the
+           // activation-mask reduction ahead of their warp peers and be omitted.
+           __syncwarp();
            curobo::common::block_reduce_sum(
              local_sum, num_threads_per_block, block_reduce_shared_data, reduced_sum);
            return *reduced_sum;

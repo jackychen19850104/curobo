@@ -121,6 +121,20 @@ Step 5: Tuning (advanced)
   collisions.  The constraint is enforced as both a differentiable MorphIt
   loss and a hard post-fit clamp.  Can be repeated for multiple links.
 """
+###这是 **cuRobo 官方工具脚本**，用来把标准 URDF 机器人模型转换成 cuRobo 可以直接用的机器人配置文件（yaml /xrdf），
+# 核心是自动生成球形碰撞近似 + 自碰撞忽略矩阵，服务于运动规划、IK、MPC 等 GPU 机器人算法。
+
+'''
+### 流程（新建 URDF 模式）
+1. 加载 URDF 和网格资源，初始化 RobotBuilder
+2. MorphIt 优化：给每个连杆拟合一批碰撞球，输出拟合质量指标，支持裁剪（防止底座穿地面）
+3. 随机采样关节，计算自碰撞忽略矩阵，过滤永远不会发生碰撞的连杆对，减少后续规划计算量
+4. 生成完整机器人配置，保存为 yml /xrdf
+5. （可选）启动 Viser 网页预览，看机器人本体 + 碰撞球分布，仅展示，不可控制
+'''
+
+
+
 
 import argparse
 import sys

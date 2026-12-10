@@ -5,10 +5,13 @@
 """Configuration for optimization kernel compilation."""
 
 # Standard Library
-from pathlib import Path
-from typing import List, Optional, Tuple
+from __future__ import annotations
 
-from cuda.core import LaunchConfig
+from pathlib import Path
+from typing import TYPE_CHECKING, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from cuda.core import LaunchConfig
 
 # CuRobo
 from curobo._src.curobolib.backends.cuda_core_backend.kernel_config import CudaCoreKernelCfg
@@ -73,6 +76,8 @@ class LineSearchLaunchCfg:
         rounded_threads = ((opt_dim + 31) // 32) * 32
         threads_per_block = min(rounded_threads, LineSearchLaunchCfg.MAX_THREADS_PER_BLOCK)
         blocks_per_grid = batchsize
+
+        from cuda.core import LaunchConfig
 
         return LaunchConfig(grid=blocks_per_grid, block=threads_per_block, shmem_size=0)
 
@@ -140,6 +145,8 @@ class LBFGSLaunchCfg:
         shared_mem_size = reduction_shared_memory + (
             history_shared_memory if use_shared_buffers_actual else 0
         )
+
+        from cuda.core import LaunchConfig
 
         config = LaunchConfig(
             grid=blocks_per_grid, block=threads_per_block, shmem_size=shared_mem_size
@@ -228,6 +235,8 @@ class LBFGSCompactLaunchCfg:
                 <= device_max_shared_memory
             ):
                 global_workspace_elements = (3 - shared_matrix_count) * matrix_elements
+                from cuda.core import LaunchConfig
+
                 return (
                     LaunchConfig(
                         grid=batch_size,
