@@ -171,6 +171,8 @@ from curobo.viewer import ViserVisualizer
 LIVE_PREVIEW_MAX_POINTS = 200_000
 LIVE_PREVIEW_PERIOD_FRAMES = 20
 LIVE_PREVIEW_SUBVOXEL_FACTOR = 1
+#**纯几何体建图（TSDF / ESDF），目标是得到距离场，用来做碰撞检测、避障**。
+#RGB-D 感知 → TSDF 建图 → ESDF 距离场 → 给 IK/RRT/ 轨迹种子 / MPC 做碰撞代价，闭环实现感知 + 避障规划。
 
 
 def create_scene_with_static_obstacles(device: str = "cuda:0") -> SceneData:

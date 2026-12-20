@@ -149,7 +149,7 @@ from curobo.viewer import ViserVisualizer
 
 _DEFAULT_PLAYBACK_DT = 0.02
 
-
+#IK 解决“能不能到这个点”，MP 在此基础上解决“怎么从当前状态走到那个点”——多了起点、避障搜索、轨迹优化和时间。
 def _get_output_dir() -> Path:
     """Return the example output directory, creating it if needed."""
     out = Path(runtime.cache_dir) / "examples" / "motion_planning"

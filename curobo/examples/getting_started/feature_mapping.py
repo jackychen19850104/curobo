@@ -235,7 +235,7 @@ When the tutorial finishes successfully you will see output similar to::
     Mapper memory: 64.0 MB
     PCA panels saved to: ~/.cache/curobo/examples/feature_mapping
 """
-
+#**在几何体图基础上再加神经网络特征 / 语义特征融合，不止知道 “哪里有障碍物”，还带上像素 / 体素的视觉特征**
 from __future__ import annotations
 
 import argparse
